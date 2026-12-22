@@ -2533,7 +2533,76 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+// ===================== Personalizacion Soporte BG =====================
+// Un solo ejecutable, dos modos segun el nombre del archivo:
+//   - Si el nombre contiene "tecnico" (ej. SoporteBG-Tecnico.exe): version del
+//     equipo de soporte, puede conectarse a otros equipos y tambien recibir.
+//   - Cualquier otro nombre (ej. SoporteBG.exe): version para clientes, solo
+//     recibe conexiones y cada conexion se acepta con un clic.
+fn soporte_bg_is_tecnico() -> bool {
+    // En modo portable el ejecutable real se extrae a otra carpeta; el nombre
+    // original del archivo descargado llega en esta variable de entorno.
+    let name = std::env::var(PORTABLE_APPNAME_RUNTIME_ENV_KEY)
+        .ok()
+        .or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
+        })
+        .unwrap_or_default();
+    name.to_lowercase().contains("tecnico")
+}
+
+fn apply_soporte_bg_branding() {
+    let is_tecnico = soporte_bg_is_tecnico();
+    // Solo letras, numeros, guiones y guion bajo: se usa como nombre de carpeta y servicio.
+    *config::APP_NAME.write().unwrap() = if is_tecnico {
+        "SoporteBG-Tecnico"
+    } else {
+        "SoporteBG"
+    }
+    .to_owned();
+
+    {
+        let mut builtin = config::BUILTIN_SETTINGS.write().unwrap();
+        for key in [
+            "hide-network-settings",
+            "hide-server-settings",
+            "hide-proxy-settings",
+            "hide-websocket-settings",
+            "hide-help-cards",
+            "hide-powered-by-me",
+        ] {
+            builtin.insert(key.to_owned(), "Y".to_owned());
+        }
+    }
+    // Nunca ofrecer actualizar a la version oficial de RustDesk.
+    config::OVERWRITE_LOCAL_SETTINGS
+        .write()
+        .unwrap()
+        .insert("enable-check-update".to_owned(), "N".to_owned());
+    config::OVERWRITE_SETTINGS
+        .write()
+        .unwrap()
+        .insert("allow-auto-update".to_owned(), "N".to_owned());
+
+    if !is_tecnico {
+        config::HARD_SETTINGS
+            .write()
+            .unwrap()
+            .insert("conn-type".to_owned(), "incoming".to_owned());
+        let mut settings = config::OVERWRITE_SETTINGS.write().unwrap();
+        settings.insert("approve-mode".to_owned(), "click".to_owned());
+        settings.insert(
+            "verification-method".to_owned(),
+            "use-temporary-password".to_owned(),
+        );
+    }
+}
+// =================== Fin personalizacion Soporte BG ===================
+
 pub fn load_custom_client() {
+    apply_soporte_bg_branding();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
