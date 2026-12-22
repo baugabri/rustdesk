@@ -2570,7 +2570,6 @@ fn apply_soporte_bg_branding() {
             "hide-server-settings",
             "hide-proxy-settings",
             "hide-websocket-settings",
-            "hide-help-cards",
             "hide-powered-by-me",
         ] {
             builtin.insert(key.to_owned(), "Y".to_owned());
